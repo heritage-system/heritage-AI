@@ -1,0 +1,40 @@
+# ===== Python bytecode =====
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ===== Virtual environments (bỏ qua venv) =====
+.venv/
+venv/
+env/
+ENV/
+*.venv/
+*.env/      # thư mục tên 'something.env' (không phải file .env)
+
+# ===== Caches & tool artifacts =====
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.cache/
+
+# ===== Local config / runtime =====
+instance/
+*.log
+*.sqlite3
+db.sqlite3
+
+# ===== Env var files (không push secrets) =====
+.env
+.env.*
+*.env.local
+*.secret
+*.keys
+
+# ===== IDE / OS rác =====
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db

@@ -1,0 +1,10 @@
+{
+  "EndpointConfigName": "heritage-ai-epc-v1",
+  "ProductionVariants": [
+    {
+      "VariantName": "prod",
+      "ModelName": "heritage-ai-v1",
+      "ServerlessConfig": { "MemorySizeInMB": 4096, "MaxConcurrency": 2 }
+    }
+  ]
+}

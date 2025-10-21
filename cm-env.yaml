@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: heritage-env
+  namespace: heritage-ai
+data:
+  ENHANCE_PURPOSE: "search"                       # chạy nhẹ, không cần RealESRGAN/GFPGAN
+  ENHANCE_UPSCALE: "2"
+  BLUR_EARLYDROP_TABLE: "1280:12,1000:26,800:76,0:0"
+  CONTENT_FILTER_CLIP: "openai/clip-vit-large-patch14"
+  SEED: "1234"
+  # Nếu sau này bạn COPY weights vào /opt/models và muốn bật chất lượng cao, thêm:
+  # REALESRGAN_MODEL: "/opt/models/RealESRGAN_x4plus.pth"
+  # GFPGAN_MODEL: "/opt/models/GFPGANv1.4.pth"

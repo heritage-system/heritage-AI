@@ -1,0 +1,37 @@
+# --- API ---
+fastapi
+uvicorn[standard]
+python-multipart
+
+# --- Core ML/CV ---
+torch                # CPU wheel (không cần CUDA)
+torchvision          # bắt buộc vì model.py & shim compat
+numpy
+pillow
+opencv-python-headless
+faiss-cpu
+
+# --- NLP/Embeddings ---
+transformers
+sentence-transformers
+
+# --- Utils/IO ---
+tqdm
+requests
+urllib3
+certifi
+
+# --- Database ---
+pyodbc
+
+# --- Video downloaders (dùng trong app/database.extract_frames_from_video) ---
+yt-dlp
+pytube
+
+# --- (TÙY CHỌN) Video scene detect nếu bạn dùng app/video_utils.py ---
+scenedetect
+
+# --- (TÙY CHỌN) Nâng chất lượng ảnh nếu set REALESRGAN_MODEL / GFPGAN_MODEL ---
+realesrgan
+basicsr
+gfpgan
