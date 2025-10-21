@@ -1,0 +1,19 @@
+# Loại bỏ mọi thứ nặng/không cần cho build
+.venv/
+__pycache__/
+*.pyc
+.git/
+node_modules/
+*.mp4
+*.mov
+*.avi
+*.zip
+*.tar
+*.tar.gz
+*.pth
+artifacts/
+E:/
+
+# Giữ lại chỉ 2 thư mục index cần cho app
+!indices/**
+!mappings/**

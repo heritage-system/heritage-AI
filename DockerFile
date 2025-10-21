@@ -1,0 +1,41 @@
+# DÙNG DEBIAN 12 (bookworm) ĐỂ HỢP VỚI MS ODBC DRIVER 18
+FROM python:3.10-slim-bookworm
+
+# 1) System deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git curl ca-certificates gnupg2 build-essential ffmpeg \
+    libgl1 libglib2.0-0 unixodbc unixodbc-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+# 2) Microsoft ODBC Driver 18 (cho pyodbc → SQL Server)
+RUN set -eux; \
+    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft.gpg; \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/debian/12/prod bookworm main" \
+      > /etc/apt/sources.list.d/microsoft-prod.list; \
+    apt-get update; ACCEPT_EULA=Y apt-get install -y msodbcsql18 mssql-tools18; \
+    rm -rf /var/lib/apt/lists/*
+
+# 3) Workdir & Python deps
+WORKDIR /app
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+# 4) Code
+COPY app /app/app
+
+# >>> THÊM 2 DÒNG NÀY (mang sẵn index vào image, khỏi dùng disk/volume)
+COPY indices /app/indices
+COPY mappings /app/mappings
+
+# (TÙY CHỌN) Nếu muốn bật SR/face restore sau này:
+# COPY artifacts/models /opt/models
+
+# 5) SageMaker/Infra expects 8080
+EXPOSE 8080
+
+# 6) Non-root
+RUN useradd -m -u 1000 appuser
+USER appuser
+
+# 7) Start
+CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8080","--workers","1"]

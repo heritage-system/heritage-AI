@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heritage-api
+  namespace: heritage-ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: heritage-api
+  template:
+    metadata:
+      labels:
+        app: heritage-api
+    spec:
+      # Ép chạy trên system pool (không GPU)
+      nodeSelector:
+        agentpool: nodepool1
+      containers:
+        - name: api
+          image: heritageaicr.azurecr.io/heritage-ai:gpu-latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: heritage-env
+            - secretRef:
+                name: sql-conn
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          env:
+            - name: OMP_NUM_THREADS
+              value: "1"
+            - name: MKL_NUM_THREADS
+              value: "1"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heritage-svc
+  namespace: heritage-ai
+spec:
+  type: LoadBalancer
+  selector:
+    app: heritage-api
+  ports:
+    - port: 80
+      targetPort: 8080
