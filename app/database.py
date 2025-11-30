@@ -5,6 +5,7 @@ from typing import Dict, List, Optional, Tuple
 import os
 import pyodbc
 import os, tempfile, subprocess, shutil
+from subprocess import CalledProcessError
 from PIL import Image
 import cv2
 from typing import Dict, List, Optional, Tuple  # make sure List, Dict are imported
@@ -26,8 +27,8 @@ try:
 except Exception:
     YouTube = None
 
+# CONN_STR = (os.getenv("SQLSERVER_CONN_STR") or "").strip()
 CONN_STR = (os.getenv("SQLSERVER_CONN_STR") or "").strip()
-
 # Ẩn mật khẩu khi log: thay phần sau Pwd=/Password= bằng ****
 _MASK_RE = re.compile(r'(?i)((?:Pwd|Password)\s*=\s*)(?:\{[^}]*\}|[^;]*)')
 
@@ -70,7 +71,7 @@ def _yt_id(url: str) -> str | None:
 def extract_frames_from_video(
     url: str,
     max_frames: Optional[int] = None,   # optional safety cap
-    every_sec: float = 1.0,             # sample one frame every N seconds
+    every_sec: float = 2.0,             # sample one frame every N seconds
     start_sec: float = 0.0,
     end_sec: Optional[float] = None,
 ):
@@ -104,60 +105,71 @@ def extract_frames_from_video(
 
         fmt = os.getenv(
             "YTDLP_FORMAT",
-            # Progressive first (b picks best progressive mp4), then itag 18, then 480p avc1+m4a
+            # Progressive mp4 ≤360p, fallback itag 18, rồi đến 480p avc1+m4a
             "b[ext=mp4][vcodec*=avc1][protocol!=m3u8][height<=360]"
             "/18/"
             "bv*[ext=mp4][vcodec*=avc1][height<=480]+ba[ext=m4a]"
         )
+
         if is_yt and ytdlp:
             if need_download:
                 cmd = [
-                ytdlp,
-    "--no-playlist",
-    "--no-continue",
-    "--force-overwrites",
-    "--force-ipv4",                     # avoid some IPv6 + HLS quirks
-    "-N", os.getenv("YTDLP_THREADS", "4"),
-    "-o", tmp_path,
-    "--merge-output-format", "mp4",
-    "-f", fmt,
-    "--downloader", "ffmpeg",
-    "--downloader-args",
-    # reconnect options reduce “keepalive failed” noise; quieten ffmpeg logs
-    "ffmpeg_i:-loglevel warning -reconnect 1 -reconnect_streamed 1 "
-    "-reconnect_on_network_error 1 -reconnect_at_eof 1 -rw_timeout 30000000"
+                    ytdlp,
+                    "--no-playlist",
+                    "--no-continue",
+                    "--force-overwrites",
+                    "--force-ipv4",
+                    "-N", os.getenv("YTDLP_THREADS", "4"),
+                    "-o", tmp_path,
+                    "--merge-output-format", "mp4",
+                    "-f", fmt,
+                    url,
                 ]
-                if ffmpeg:
-                    # ≤480p MP4 (avc1) + m4a, merge to mp4 via ffmpeg, prefer ffmpeg for HLS
-                    cmd += ["--downloader", "ffmpeg",
-        "--downloader-args",
-        "ffmpeg_i:-loglevel warning "
-        "-reconnect 1 -reconnect_streamed 1 -reconnect_on_network_error 1 -reconnect_at_eof 1 "
-        "-reconnect_delay_max 15 -rw_timeout 30000000 -timeout 30000000"]
-                else:
-                    # no ffmpeg: grab a progressive MP4 to avoid HLS/DASH (likely 360p)
-                    cmd += ["-f", "18/b[ext=mp4]/b"]
-                cmd.append(url)
-                subprocess.run(cmd, check=True)
-            video_path = tmp_path
-
-        elif is_yt and not ytdlp:
-            # fallback to pytube (still ≤480p if possible; otherwise highest progressive)
-            if YouTube is None:
-                print("⚠️ pytube not available and yt-dlp not found")
-                return []
-            if need_download:
                 try:
-                    yt = YouTube(url)
-                    # prefer progressive streams (single file). 480p progressive is rare; fallback to 360p.
-                    s = (yt.streams.filter(progressive=True, file_extension="mp4", res="480p").first() or
-                         yt.streams.filter(progressive=True, file_extension="mp4", res="360p").first() or
-                         yt.streams.filter(progressive=True, file_extension="mp4").order_by("resolution").desc().first())
-                    tmp_path = s.download(output_path=cache_dir, filename=f"{vid or 'tmp'}.mp4")
-                except Exception as e:
-                    print("⚠️ pytube download failed:", e)
-                    return []
-            video_path = tmp_path
+                    # thử dùng yt-dlp như bình thường
+                    subprocess.run(cmd, check=True)
+                except CalledProcessError as e:
+                    print(f"⚠️ yt-dlp failed for {url} ({e}). Trying pytube fallback...")
+
+                    # nếu không có pytube thì bó tay, skip video
+                    if YouTube is None:
+                        print("⚠️ pytube not available; skipping this YouTube video.")
+                        return []
+
+                    # fallback: dùng pytube tải video
+                    try:
+                        yt = YouTube(url)
+                        s = (
+                            yt.streams.filter(
+                                progressive=True,
+                                file_extension="mp4",
+                                res="480p",
+                            ).first()
+                            or yt.streams.filter(
+                                progressive=True,
+                                file_extension="mp4",
+                                res="360p",
+                            ).first()
+                            or yt.streams.filter(
+                                progressive=True,
+                                file_extension="mp4",
+                            )
+                            .order_by("resolution")
+                            .desc()
+                            .first()
+                        )
+                        if s is None:
+                            print("⚠️ No suitable progressive stream found via pytube.")
+                            return []
+                        tmp_path = s.download(
+                            output_path=cache_dir,
+                            filename=f"{vid or 'tmp'}.mp4",
+                        )
+                    except Exception as e2:
+                        print(f"⚠️ pytube download failed for {url}: {e2}")
+                        return []
+                video_path = tmp_path
+
 
         else:
             # Non-YouTube: http(s) mp4 or local path
