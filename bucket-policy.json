@@ -1,0 +1,13 @@
+{
+  "Version":"2012-10-17",
+  "Statement":[{
+    "Sid":"AllowSMRoleRead",
+    "Effect":"Allow",
+    "Principal":{"AWS":"arn:aws:iam::843041310332:role/service-role/AmazonSageMaker-ExecutionRole-20251019T235687"},
+    "Action":["s3:GetObject","s3:ListBucket"],
+    "Resource":[
+      "arn:aws:s3:::heritage-ai-artifacts-843041310332-ap-southeast-2",
+      "arn:aws:s3:::heritage-ai-artifacts-843041310332-ap-southeast-2/*"
+    ]
+  }]
+}

@@ -14,6 +14,8 @@ import tempfile
 import requests
 from io import BytesIO
 from PIL import Image
+from collections import defaultdict
+from typing import Any
 from urllib.parse import urlparse, parse_qs
 # OpenCV có thể không cài sẵn -> bắt lỗi mềm
 try:
@@ -270,16 +272,17 @@ def fetch_heritage_texts():
     return rows
 
 __all__ = [
-    "get_connection",
-    "extract_frames_from_video",
-    "fetch_media_images",
-    "fetch_heritage_texts",
-     "fetch_heritage_info_bulk",   # <-- add this
+  "get_connection",
+  "extract_frames_from_video",
+  "fetch_media_images",
+  "fetch_heritage_texts",
+  "fetch_heritage_info_bulk",
+  "fetch_heritage_search_bulk",
 ]
 def fetch_heritage_info_bulk(heritage_ids: List[int]) -> Dict[int, Dict[str, Optional[str]]]:
     """
     Return {id: {"name": str|None, "description": str|None, "avatar_url": str|None}}
-    Avatar = the first IMAGE url in HeritageMedias for that heritage.
+    Avatar = IMAGE url đầu tiên trong HeritageMedias (nếu có).
     """
     if not heritage_ids:
         return {}
@@ -292,17 +295,21 @@ def fetch_heritage_info_bulk(heritage_ids: List[int]) -> Dict[int, Dict[str, Opt
     conn = get_connection()
     try:
         cur = conn.cursor()
-        CHUNK = 900  # stay under SQL Server's 2100-parameter limit
+        CHUNK = 900  # an toàn dưới limit 2100 params của SQL Server
+
         for i in range(0, len(ids), CHUNK):
             chunk = ids[i:i + CHUNK]
             placeholders = ",".join("?" for _ in chunk)
 
             sql = f"""
-            SELECT h.id, h.name, h.description, avatar.url AS avatar_url
-            FROM Heritages h
+            SELECT h.id,
+                   h.name,
+                   h.description,
+                   avatar.url AS avatar_url
+            FROM Heritages AS h
             OUTER APPLY (
-                SELECT TOP 1 m.url
-                FROM HeritageMedias m
+                SELECT TOP (1) m.url
+                FROM HeritageMedias AS m
                 WHERE m.heritage_id = h.id
                   AND m.url IS NOT NULL AND m.url <> ''
                   AND UPPER(m.media_type) = 'IMAGE'
@@ -321,3 +328,150 @@ def fetch_heritage_info_bulk(heritage_ids: List[int]) -> Dict[int, Dict[str, Opt
         return out
     finally:
         conn.close()
+
+def fetch_heritage_search_bulk(heritage_ids: List[int]) -> Dict[int, Dict[str, Any]]:
+    """
+    Trả về {heritage_id: dict} gồm:
+      - id, name, description, categoryName
+      - media: { id, mediaTypeName, url, description } (ưu tiên IMAGE)
+      - heritageOccurrences: [{ id, occurrenceTypeName, calendarTypeName, startDay, startMonth, endDay, endMonth, frequencyName, description }]
+      - heritageTags: [tên], heritageTagIds: [id]
+      - heritageLocations: [{ id, province, district, ward, addressDetail, latitude, longitude }]
+
+    (KHÔNG có: content, isSave, isFeatured)
+    """
+    if not heritage_ids:
+        return {}
+
+    ids = list({int(x) for x in heritage_ids if x is not None})
+    if not ids:
+        return {}
+
+    out: Dict[int, Dict[str, Any]] = {}
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        CHUNK = 900
+
+        for i in range(0, len(ids), CHUNK):
+            chunk = ids[i:i + CHUNK]
+            placeholders = ",".join("?" for _ in chunk)
+
+            # 1) Base + category + 1 media (ưu tiên IMAGE)
+            sql_base = f"""
+            SELECT
+                h.id,
+                h.name,
+                h.description,
+                c.name AS categoryName,
+                m1.id          AS media_id,
+                m1.media_type  AS media_type,
+                m1.url         AS media_url,
+                m1.description AS media_description
+            FROM Heritages AS h
+            LEFT JOIN Categories AS c
+                   ON c.id = h.category_id
+            OUTER APPLY (
+                SELECT TOP (1) m.id, m.media_type, m.url, m.description
+                FROM HeritageMedias AS m
+                WHERE m.heritage_id = h.id
+                  AND m.url IS NOT NULL AND m.url <> ''
+                ORDER BY
+                  CASE WHEN UPPER(m.media_type) = 'IMAGE' THEN 0 ELSE 1 END,
+                  m.id ASC
+            ) AS m1
+            WHERE h.id IN ({placeholders})
+            """
+            cur.execute(sql_base, chunk)
+            for row in cur.fetchall():
+                hid = int(row.id)
+                out[hid] = {
+                    "id": hid,
+                    "name": row.name,
+                    "description": row.description,
+                    "categoryName": row.categoryName,
+                    "media": None if row.media_url is None else {
+                        "id": int(row.media_id),
+                        "mediaTypeName": row.media_type,   # map sang kiểu FE yêu cầu
+                        "url": row.media_url,
+                        "description": row.media_description,
+                    },
+                    "heritageOccurrences": [],
+                    "heritageTags": [],
+                    "heritageTagIds": [],
+                    "heritageLocations": [],
+                }
+
+            # 2) Occurrences -> map field *Name đúng theo interface FE
+            sql_occ = f"""
+            SELECT
+                id, heritage_id, occurrence_type, calendar_type,
+                start_day, start_month, end_day, end_month,
+                frequency, description
+            FROM HeritageOccurrences
+            WHERE heritage_id IN ({placeholders})
+            """
+            cur.execute(sql_occ, chunk)
+            for r in cur.fetchall():
+                hid = int(r.heritage_id)
+                if hid in out:
+                    out[hid]["heritageOccurrences"].append({
+                        "id": int(r.id),
+                        "occurrenceTypeName": r.occurrence_type,
+                        "calendarTypeName": r.calendar_type,
+                        "startDay": r.start_day,
+                        "startMonth": r.start_month,
+                        "endDay": r.end_day,
+                        "endMonth": r.end_month,
+                        "frequencyName": r.frequency,
+                        "description": r.description,
+                    })
+
+            # 3) Tags
+            sql_tags = f"""
+            SELECT ht.heritage_id, t.id AS tag_id, t.name AS tag_name
+            FROM HeritageTags AS ht
+            JOIN Tags AS t ON t.id = ht.tag_id
+            WHERE ht.heritage_id IN ({placeholders})
+            """
+            cur.execute(sql_tags, chunk)
+            for r in cur.fetchall():
+                hid = int(r.heritage_id)
+                if hid in out:
+                    out[hid]["heritageTags"].append(r.tag_name)
+                    out[hid]["heritageTagIds"].append(int(r.tag_id))
+
+            # 4) Locations -> đúng shape FE: id, province, district, ward, addressDetail, latitude, longitude
+            sql_loc = f"""
+            SELECT
+                hl.heritage_id,
+                l.id            AS location_id,
+                l.province      AS province,
+                l.district      AS district,
+                l.ward          AS ward,
+                l.addressDetail AS addressDetail,
+                l.latitude      AS latitude,
+                l.longitude     AS longitude
+            FROM HeritageLocations AS hl
+            JOIN Locations AS l
+              ON l.id = hl.location_id
+            WHERE hl.heritage_id IN ({placeholders})
+            """
+            cur.execute(sql_loc, chunk)
+            for r in cur.fetchall():
+                hid = int(r.heritage_id)
+                if hid in out:
+                    out[hid]["heritageLocations"].append({
+                        "id": int(r.location_id),
+                        "province": r.province,
+                        "district": r.district,
+                        "ward": r.ward,
+                        "addressDetail": r.addressDetail,
+                        "latitude": float(r.latitude) if r.latitude is not None else None,
+                        "longitude": float(r.longitude) if r.longitude is not None else None,
+                    })
+
+        return out
+    finally:
+        conn.close()
+

@@ -1,0 +1,7 @@
+[
+  {
+    "VariantName": "AllTraffic",
+    "ModelName": "heritage-ai-v1-20251212-ai-cpu",
+    "ServerlessConfig": { "MemorySizeInMB": 3072, "MaxConcurrency": 1 }
+  }
+]

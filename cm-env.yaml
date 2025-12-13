@@ -4,7 +4,7 @@ metadata:
   name: heritage-env
   namespace: heritage-ai
 data:
-  ENHANCE_PURPOSE: "search"                       # chạy nhẹ, không cần RealESRGAN/GFPGAN
+  ENHANCE_PURPOSE: "display"                       # chạy nhẹ, không cần RealESRGAN/GFPGAN
   ENHANCE_UPSCALE: "2"
   BLUR_EARLYDROP_TABLE: "1280:12,1000:26,800:76,0:0"
   CONTENT_FILTER_CLIP: "openai/clip-vit-large-patch14"

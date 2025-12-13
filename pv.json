@@ -1,0 +1,8 @@
+[
+  {
+    "VariantName": "AllTraffic",
+    "ModelName": "heritage-ai-v1-20251212-sm3",
+    "InitialInstanceCount": 1,
+    "InstanceType": "ml.m5.xlarge"
+  }
+]

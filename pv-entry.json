@@ -1,0 +1,8 @@
+[
+  {
+    "VariantName": "AllTraffic",
+    "ModelName": "heritage-ai-test-sls-min2-e",
+    "ContainerStartupHealthCheckTimeoutInSeconds": 180,
+    "ServerlessConfig": { "MemorySizeInMB": 1024, "MaxConcurrency": 1 }
+  }
+]

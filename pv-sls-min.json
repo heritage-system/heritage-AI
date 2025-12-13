@@ -1,0 +1,7 @@
+[
+  {
+    "VariantName": "AllTraffic",
+    "ModelName": "heritage-ai-test-sls-min2-20251212085703",
+    "ServerlessConfig": { "MemorySizeInMB": 1024, "MaxConcurrency": 1 }
+  }
+]

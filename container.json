@@ -1,0 +1,13 @@
+{
+  "Image": "843041310332.dkr.ecr.ap-southeast-2.amazonaws.com/heritage-ai:v1-20251212-ai-cpu",
+  "ModelDataUrl": "s3://heritage-ai-artifacts-843041310332-ap-southeast-2/heritage-ai/model.tar.gz",
+  "Environment": {
+    "ENHANCE_PURPOSE": "display",
+    "ENHANCE_UPSCALE": "2",
+    "BLUR_EARLYDROP_TABLE": "1280:12,1000:26,800:76,0:0",
+    "CONTENT_FILTER_CLIP": "openai/clip-vit-large-patch14",
+    "REALESRGAN_MODEL": "/opt/ml/model/models/RealESRGAN_x4plus.pth",
+    "GFPGAN_MODEL": "/opt/ml/model/models/GFPGANv1.4.pth",
+    "SQLSERVER_CONN_STR": "Driver={ODBC Driver 17 for SQL Server};Server=tcp:db27603.public.databaseasp.net,1433;Database=db27603;Uid=db27603;Pwd=***;Encrypt=no"
+  }
+}

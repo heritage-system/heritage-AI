@@ -9,6 +9,8 @@ from app.database import fetch_heritage_info_bulk
 from app.image_quality import is_blurry
 from app.image_enhance import enhance_image
 from app.content_filter import classify_domain, NON_LABELS
+from app.database import fetch_heritage_search_bulk
+from app.content_filter import classify_domain, NON_LABELS, describe_image,describe_image_vi_triplet
 
 # =================== Config (tập trung, không lặp) ===================
 NONPHOTO_DROP        = os.getenv("NONPHOTO_DROP", "1") == "1"
@@ -81,6 +83,7 @@ def search_image(
     max_crops: int = 12,
     do_flip: bool = True,
     night_enhance: bool = True,
+    caption_prompt: str | None = None,   # <--- NEW
 ):
    # ---------- 0) Blur check + (optional) enhance FIRST ----------
     w, h = pil_image.size
@@ -121,6 +124,7 @@ def search_image(
 
     # ---------- 1) Domain filter (sau khi đã xử lý blur) ----------
     is_photo, label, conf, dist = classify_domain(pil_image)
+    input_desc = describe_image_vi_triplet(pil_image, user_prompt=caption_prompt)
     nonphoto_conf = max(float(dist.get(k, 0.0)) for k in NON_LABELS)
 
     print(
@@ -188,23 +192,46 @@ def search_image(
     results = sorted(agg.values(), key=lambda x: x["best_score"], reverse=True)
 
     # ---------- 7) Lọc ngưỡng + enrich ----------
+    # filtered = [r for r in results if r["best_score"] >= score_threshold][:aggregate_topk]
+    # heritage_ids = [r["heritage_id"] for r in filtered]
+    # info_map = fetch_heritage_info_bulk(heritage_ids) if heritage_ids else {}
+
+    # out: List[Dict[str, Any]] = []
+    # for r in filtered:
+    #     hid = r["heritage_id"]
+    #     info = info_map.get(hid, {})
+    #     out.append({
+    #         "heritage_id": hid,
+    #         "score": float(r["best_score"]),
+    #         "name": info.get("name"),
+    #         "description": info.get("description"),
+    #         "avatar_url": info.get("avatar_url"),
+    #         "evidence": r["evidence"],
+    #     })
+    # return {"matches": out}
     filtered = [r for r in results if r["best_score"] >= score_threshold][:aggregate_topk]
     heritage_ids = [r["heritage_id"] for r in filtered]
-    info_map = fetch_heritage_info_bulk(heritage_ids) if heritage_ids else {}
 
-    out: List[Dict[str, Any]] = []
+    detail_map = fetch_heritage_search_bulk(heritage_ids) if heritage_ids else {}
+
+    matches: List[Dict[str, Any]] = []
     for r in filtered:
         hid = r["heritage_id"]
-        info = info_map.get(hid, {})
-        out.append({
-            "heritage_id": hid,
-            "score": float(r["best_score"]),
-            "name": info.get("name"),
-            "description": info.get("description"),
-            "avatar_url": info.get("avatar_url"),
-            "evidence": r["evidence"],
-        })
-    return {"matches": out}
+        item = detail_map.get(hid)
+        if not item:
+            continue
+
+    # Option A: TRẢ ĐÚNG HeritageSearchResponse (không kèm score/evidence)
+        #matches.append(item)
+
+    # Option B (tuỳ chọn): vẫn kèm aiScore/aiEvidence mà không phá UI
+        item["score"] = float(r["best_score"])
+        
+        #item["evidence"] = r["evidence"]
+        matches.append(item)
+
+    return {"matches": matches, "inputDescription": input_desc}
+
 
 
 # =================== Errors ===================

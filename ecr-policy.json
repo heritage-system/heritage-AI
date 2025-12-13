@@ -1,0 +1,9 @@
+{
+  "Version":"2012-10-17",
+  "Statement":[{
+    "Sid":"AllowSMRoleToPull",
+    "Effect":"Allow",
+    "Principal":{"AWS":"arn:aws:iam::843041310332:role/service-role/AmazonSageMaker-ExecutionRole-20251019T235687"},
+    "Action":["ecr:BatchGetImage","ecr:GetDownloadUrlForLayer","ecr:BatchCheckLayerAvailability"]
+  }]
+}

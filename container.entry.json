@@ -1,0 +1,6 @@
+{
+  "Image": "843041310332.dkr.ecr.ap-southeast-2.amazonaws.com/heritage-ai:test-sls-min2",
+  "ContainerEntrypoint": ["python","-m","uvicorn"],
+  "ContainerArguments": ["server:app","--host","0.0.0.0","--port","8080","--workers","1"],
+  "Environment": { "DUMMY": "1" }
+}
